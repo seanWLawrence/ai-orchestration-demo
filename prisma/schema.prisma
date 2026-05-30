@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum InterviewMode {
+  behavioral
+  technical
+  system_design
+  project_deep_dive
+  mixed
+}
+
+enum SessionStatus {
+  draft
+  blueprinting
+  in_progress
+  awaiting_answer
+  completed
+  aborted
+}
+
+enum QuestionType {
+  opening
+  core
+  follow_up
+  wrap_up
+}
+
+enum WeakSpotSeverity {
+  low
+  medium
+  high
+}
+
+model User {
+  id        String             @id @default(cuid())
+  email     String?            @unique
+  name      String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  sessions  InterviewSession[]
+}
+
+model InterviewSession {
+  id                    String               @id @default(cuid())
+  userId                String?
+  mode                  InterviewMode
+  status                SessionStatus        @default(draft)
+  jobDescriptionUrl     String
+  steeringInstructions  String               @default("")
+  roleTitle             String?
+  seniority             String?
+  companyName           String?
+  requiredSkills        Json                 @default("[]")
+  likelyInterviewThemes Json                 @default("[]")
+  companyEthosSignals   Json                 @default("[]")
+  currentQuestionIndex   Int                  @default(0)
+  startedAt             DateTime             @default(now())
+  completedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  user                  User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  questions             InterviewQuestion[]
+  answers               Answer[]
+  assets                AudioAsset[]
+  insights              SessionInsight[]
+
+  @@index([userId, startedAt])
+  @@index([status])
+}
+
+model InterviewQuestion {
+  id          String        @id @default(cuid())
+  sessionId   String
+  index       Int
+  text        String
+  questionType QuestionType
+  confidence  Float         @default(0.5)
+  rationale   String?
+  askedAt     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  session     InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  answers     Answer[]
+
+  @@unique([sessionId, index])
+  @@index([sessionId, index])
+}
+
+model AudioAsset {
+  id          String            @id @default(cuid())
+  sessionId   String
+  answerId    String?           @unique
+  mimeType    String
+  storageKey  String            @unique
+  durationMs  Int?
+  sizeBytes   Int?
+  createdAt   DateTime          @default(now())
+  session     InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  answer      Answer?           @relation(fields: [answerId], references: [id], onDelete: SetNull)
+}
+
+model Answer {
+  id                   String          @id @default(cuid())
+  sessionId            String
+  questionId           String?
+  audioAssetId         String?         @unique
+  transcript           String
+  conciseFeedback      String?
+  followUpRecommended  Boolean         @default(false)
+  evaluationConfidence Float?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  session              InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question             InterviewQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  audioAsset           AudioAsset?     @relation(fields: [audioAssetId], references: [id], onDelete: SetNull)
+  scoreBreakdown       ScoreBreakdown?
+  fillerWordCount      FillerWordCount?
+
+  @@index([sessionId, createdAt])
+  @@index([questionId])
+}
+
+model ScoreBreakdown {
+  id                String   @id @default(cuid())
+  answerId          String   @unique
+  overallScore      Float
+  communication     Float
+  depth             Float
+  structure         Float
+  technicalAccuracy Float
+  relevance         Float
+  confidence        Float
+  createdAt         DateTime @default(now())
+  answer            Answer   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+}
+
+model FillerWordCount {
+  id         String   @id @default(cuid())
+  answerId   String   @unique
+  um         Int      @default(0)
+  uh         Int      @default(0)
+  like       Int      @default(0)
+  youKnow    Int      @default(0)
+  basically  Int      @default(0)
+  createdAt  DateTime @default(now())
+  answer     Answer   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+}
+
+model SessionInsight {
+  id            String            @id @default(cuid())
+  sessionId     String
+  tag           String
+  label         String
+  severity      WeakSpotSeverity
+  evidenceCount Int               @default(1)
+  lastObservedAt DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  session       InterviewSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, tag])
+}
